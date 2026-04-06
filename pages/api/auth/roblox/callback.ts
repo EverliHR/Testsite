@@ -1,11 +1,12 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { withSessionRoute } from '@/lib/withSession';
-import prisma from '@/utils/database';
 import axios from 'axios';
-import * as noblox from 'noblox.js';
 import { getRobloxThumbnail } from '@/utils/roblox';
 import { isUserBlocked, logBlockedAccess } from '@/utils/blocklist';
 import { clearLoginAttempts } from '@/utils/accountLockout';
+import { getOAuthConfig } from '@/utils/oauthConfig';
+import { resolveOrCreateUserFromProvider } from '@/utils/oauthAccounts';
+import { AuthProvider } from '@prisma/client';
 
 export default withSessionRoute(handler);
 
@@ -40,48 +41,14 @@ export async function handler(req: NextApiRequest, res: NextApiResponse) {
 	if (!code || !state) {
 		return res.redirect('/login?error=missing_params');
 	}
-	if (state !== req.session.oauthState) {
+	if (state !== req.session.oauthStateRoblox) {
 		console.error('OAuth state mismatch');
 		return res.redirect('/login?error=state_mismatch');
 	}
-
-	let clientId: string | undefined;
-	let clientSecret: string | undefined;
-	let redirectUri: string | undefined;
-
-	clientId = process.env.ROBLOX_CLIENT_ID;
-	clientSecret = process.env.ROBLOX_CLIENT_SECRET;
-	redirectUri = process.env.ROBLOX_REDIRECT_URI;
-	const usingEnvVars = !!(clientId && clientSecret && redirectUri);
-
-	if (!clientId || !clientSecret || !redirectUri) {
-		try {
-			const configs = await prisma.instanceConfig.findMany({
-				where: {
-					key: { in: ['robloxClientId', 'robloxClientSecret', 'robloxRedirectUri'] }
-				}
-			});
-
-			const configMap = configs.reduce((acc, config) => {
-				acc[config.key] = typeof config.value === 'string' ? config.value.trim() : config.value;
-				return acc;
-			}, {} as Record<string, any>);
-
-			clientId = clientId || configMap.robloxClientId;
-			clientSecret = clientSecret || configMap.robloxClientSecret;
-			redirectUri = redirectUri || configMap.robloxRedirectUri;
-			
-			console.log('OAuth config loaded from database:', {
-				clientIdPresent: !!clientId,
-				clientIdLength: clientId?.length || 0,
-				clientSecretPresent: !!clientSecret,
-				clientSecretLength: clientSecret?.length || 0,
-				redirectUri: redirectUri
-			});
-		} catch (error) {
-			console.error('Failed to fetch OAuth config from database:', error);
-		}
-	}
+	const config = await getOAuthConfig('roblox');
+	const clientId = config?.clientId;
+	const clientSecret = config?.clientSecret;
+	const redirectUri = config?.redirectUri;
 
 
 
@@ -150,32 +117,28 @@ export async function handler(req: NextApiRequest, res: NextApiResponse) {
 		const username = userInfo.preferred_username || userInfo.name;
 		const displayName = userInfo.nickname || username;
 		try {
-		const upsertedUser = await prisma.user.upsert({
-			where: {
-				userid: BigInt(userId),
+		const user = await resolveOrCreateUserFromProvider({
+			provider: AuthProvider.ROBLOX,
+			providerUserId: String(userId),
+			username,
+			displayName,
+			picture: thumbnail,
+			metadata: {
+				profile: userInfo.profile,
+				nickname: userInfo.nickname,
 			},
-			update: {
-				username: username || undefined,
-				picture: thumbnail,
-				registered: true,
-			},
-			create: {
-				userid: BigInt(userId),
-				username: username || undefined,
-				picture: thumbnail,
-				registered: true,
-			},
-			select: { banned: true },
+			accessToken: access_token,
 		});
 
-		if (upsertedUser.banned) {
+		if (user.banned) {
 			return res.redirect('/login?error=account_suspended');
 		}
 
-		req.session.userid = userId;
+		req.session.userid = Number(user.userid);
+		req.session.authProvider = 'roblox';
 		clearLoginAttempts(userId);
 		await req.session.save();
-		delete req.session.oauthState;
+		delete req.session.oauthStateRoblox;
 		await req.session.save();
 
 		res.redirect('/');

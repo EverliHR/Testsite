@@ -1,11 +1,8 @@
 // Next.js API route support: https://nextjs.org/docs/api-routes/introduction
 import type { NextApiRequest, NextApiResponse } from 'next'
-import { fetchworkspace, getConfig, setConfig } from '@/utils/configEngine'
+import { getConfig } from '@/utils/configEngine'
 import prisma, { role } from '@/utils/database';
-import { withSessionRoute } from '@/lib/withSession'
 import { withPermissionCheck } from '@/utils/permissionsManager'
-import { getUsername, getThumbnail, getDisplayName } from '@/utils/userinfoEngine'
-import * as noblox from 'noblox.js'
 
 type Data = {
 	success: boolean
@@ -58,8 +55,6 @@ export async function handler(
 	const [
 		themeconfig,
 		roles,
-		groupinfo,
-		groupLogo,
 		user,
 		guidesConfig,
 		leaderboardConfig,
@@ -76,8 +71,6 @@ export async function handler(
 				workspaceGroupId: workspace.groupId
 			}
 		}),
-		noblox.getGroup(workspace.groupId),
-		noblox.getLogo(workspace.groupId),
 		prisma.user.findUnique({
 			where: {
 				userid: req.session.userid
@@ -108,7 +101,7 @@ export async function handler(
 	console.log(`All data fetched after ${new Date().getTime() - time.getTime()}ms`)
 
 	if (!user) return res.status(401).json({ success: false, error: 'Not logged in' })
-	if (!user.roles.length) return res.status(401).json({ success: false, error: 'Not logged in' })
+	if (!user.roles.length && !user.workspaceMemberships.length) return res.status(401).json({ success: false, error: 'Not logged in' })
 
 	const sessionTypes = ["shift", "training", "event", "other"];
 	const sessionPermissions: Record<string, string> = {};
@@ -188,15 +181,17 @@ export async function handler(
 	
 	const membership = user.workspaceMemberships[0];
 	const isAdmin = membership?.isAdmin || false;
+	const effectiveRole = user.roles[0];
+	const yourPermissions = isAdmin ? Object.values(permissions) : (effectiveRole?.permissions || []);
 	
-	res.status(200).json({ success: true, permissions: user.roles[0].permissions, workspace: {
+	res.status(200).json({ success: true, permissions: yourPermissions, workspace: {
 		groupId: workspace.groupId,
-		groupThumbnail: groupLogo,
-		groupName: groupinfo.name,
-		yourPermission: isAdmin ? Object.values(permissions) : user.roles[0].permissions,
+		groupThumbnail: workspace.groupLogo || '',
+		groupName: workspace.groupName || `Organization ${workspace.groupId}`,
+		yourPermission: yourPermissions,
 		groupTheme: themeconfig,
 		roles: roles,
-		yourRole: user.roles[0].id,
+		yourRole: effectiveRole?.id || null,
 		settings: {
 			alliesEnabled: alliesConfig?.enabled || false,
 			policiesEnabled: policiesConfig?.enabled || false,

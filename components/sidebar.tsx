@@ -43,6 +43,7 @@ import {
   IconLock,
   IconCoffee,
   IconSchool,
+  IconShieldCheck,
   IconPlus,
   IconX,
 } from "@tabler/icons-react"
@@ -221,88 +222,102 @@ const Sidebar: NextPage = () => {
   const getSections = (): SectionConfig[] => {
     if (!workspace?.groupId) return [];
     
-    const hasNoticesPermission = (workspace.yourPermission?.includes("create_notices") ||
-      workspace.yourPermission?.includes("approve_notices") ||
-      workspace.yourPermission?.includes("manage_notices")
-    );
     const docsEnabled = workspace.settings?.guidesEnabled ?? true;
-    const hasRecommendationsPermission = workspace.settings?.recommendationsEnabled && (workspace.yourPermission?.includes("view_recommendations") || workspace.isAdmin);
-    const hasViewMembersPermission = workspace.yourPermission?.includes("view_members");
-    const hasViewDirectoryPermission = workspace.yourPermission?.includes("view_directory");
-    const showStaffSection = hasViewMembersPermission || hasViewDirectoryPermission || hasNoticesPermission || hasRecommendationsPermission;
-    const staffHref = hasViewMembersPermission 
-      ? `/workspace/${workspace.groupId}/views` 
-      : hasViewDirectoryPermission
-        ? `/workspace/${workspace.groupId}/directory`
-      : hasNoticesPermission
-        ? `/workspace/${workspace.groupId}/notices`
-        : `/workspace/${workspace.groupId}/recommendations`;
     
     return [
     { 
-      name: "Home", 
+      name: "Dashboard", 
       href: `/workspace/${workspace.groupId}`, 
       icon: Home07Icon,
     },
     { 
-      name: "Wall", 
-      href: `/workspace/${workspace.groupId}/wall`, 
-      icon: Comment01Icon,
-      accessible: workspace.yourPermission?.includes("view_wall") 
+      name: "Employees", 
+      href: `/workspace/${workspace.groupId}/employees`, 
+      icon: UserIcon,
+      accessible: true
     },
     { 
-      name: "Activity", 
-      href: `/workspace/${workspace.groupId}/activity`,
+      name: "Attendance", 
+      href: `/workspace/${workspace.groupId}/attendance`,
       icon: Task01Icon,
       accessible: true,
       matchPaths: [
-        `/workspace/${workspace.groupId}/activity`,
-        `/workspace/${workspace.groupId}/leaderboard`,
-        `/workspace/${workspace.groupId}/quotas`,
+        `/workspace/${workspace.groupId}/attendance`,
+        `/workspace/${workspace.groupId}/analytics`,
       ]
     },
     { 
-      name: "Sessions", 
-      href: `/workspace/${workspace.groupId}/sessions`,
+      name: "Leave", 
+      href: `/workspace/${workspace.groupId}/leave`,
       icon: Calendar01Icon,
       accessible: true,
 	},
+    ...(docsEnabled ? [{
+      name: "Announcements",
+      href: `/workspace/${workspace.groupId}/announcements`,
+      icon: Comment01Icon,
+      accessible: true,
+      matchPaths: [`/workspace/${workspace.groupId}/announcements`],
+    }] : []),
     ...(docsEnabled ? [{ 
-      name: "Docs", 
+      name: "Policies", 
       href: `/workspace/${workspace.groupId}/docs`, 
       icon: File02Icon,
       accessible: true,
       matchPaths: [
         `/workspace/${workspace.groupId}/docs`,
-        ...(!policiesEnabled ? [] : [`/workspace/${workspace.groupId}/policies`]),
-      ]
-    }] : policiesEnabled ? [{ 
-      name: "Docs", 
-      href: `/workspace/${workspace.groupId}/policies`, 
-      icon: File02Icon,
-      accessible: true,
-      matchPaths: [
         `/workspace/${workspace.groupId}/policies`,
       ]
     }] : []),
-    ...(showStaffSection ? [{ 
-      name: "Staff", 
-      href: staffHref,
-      icon: UserIcon, 
+    { 
+      name: "Departments", 
+      href: `/workspace/${workspace.groupId}/departments`,
+      icon: UserMultipleIcon,
       accessible: true,
-      matchPaths: [
-        `/workspace/${workspace.groupId}/views`,
-        `/workspace/${workspace.groupId}/directory`,
-        `/workspace/${workspace.groupId}/notices`,
-        `/workspace/${workspace.groupId}/recommendations`,
-      ]
-    }] : []),
-    ...(alliesEnabled ? [{
-      name: "Alliances",
-      href: `/workspace/${workspace.groupId}/alliances`,
+      matchPaths: [`/workspace/${workspace.groupId}/departments`],
+    },
+    { 
+      name: "Reviews", 
+      href: `/workspace/${workspace.groupId}/reviews`,
+      icon: UserShield01Icon,
+      accessible: true,
+      matchPaths: [`/workspace/${workspace.groupId}/reviews`],
+    },
+    { 
+      name: "HR Cases", 
+      href: `/workspace/${workspace.groupId}/cases`,
+      icon: Beach02Icon,
+      accessible: true,
+      matchPaths: [`/workspace/${workspace.groupId}/cases`],
+    },
+    { 
+      name: "Onboarding", 
+      href: `/workspace/${workspace.groupId}/onboarding`,
       icon: Agreement01Icon,
       accessible: true,
-    }] : []),
+      matchPaths: [`/workspace/${workspace.groupId}/onboarding`],
+    },
+    {
+      name: "Verification",
+      href: `/workspace/${workspace.groupId}/verification`,
+      icon: IconShieldCheck,
+      accessible: true,
+      matchPaths: [`/workspace/${workspace.groupId}/verification`],
+    },
+    {
+      name: "Hub",
+      href: `/workspace/${workspace.groupId}/hub`,
+      icon: IconBox,
+      accessible: true,
+      matchPaths: [`/workspace/${workspace.groupId}/hub`],
+    },
+    {
+      name: "Analytics",
+      href: `/workspace/${workspace.groupId}/analytics`,
+      icon: SparklesIcon,
+      accessible: true,
+      matchPaths: [`/workspace/${workspace.groupId}/analytics`],
+    },
   ];
   };
 

@@ -24,7 +24,7 @@ const code = process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex"
 
 const sessionOptions: SessionOptions = {
   password: code,
-  cookieName: "firefli_session",
+  cookieName: "orbithr_session",
   cookieOptions: {
     secure: process.env.NODE_ENV === 'production',
     httpOnly: true,

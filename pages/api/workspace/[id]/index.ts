@@ -1,11 +1,8 @@
 // Next.js API route support: https://nextjs.org/docs/api-routes/introduction
 import type { NextApiRequest, NextApiResponse } from 'next'
-import { fetchworkspace, getConfig, setConfig } from '@/utils/configEngine'
+import { getConfig } from '@/utils/configEngine'
 import prisma, { role } from '@/utils/database';
-import { withSessionRoute } from '@/lib/withSession'
 import { withPermissionCheck } from '@/utils/permissionsManager'
-import { getUsername, getThumbnail, getDisplayName } from '@/utils/userinfoEngine'
-import * as noblox from 'noblox.js'
 
 type Data = {
 	success: boolean
@@ -79,8 +76,9 @@ export async function handler(
 		}
 	});
 	if (!user) return res.status(401).json({ success: false, error: 'Unauthorized' });
+	if (!user.roles.length && !user.workspaceMemberships.length) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-	const groupName = workspace.groupName || 'Unknown Group';
+	const groupName = workspace.groupName || `Organization ${workspace.groupId}`;
 	const groupLogo = workspace.groupLogo || '';
 	const themeconfig = await getConfig('theme', workspace.groupId);
 	const sessionTypes = ["shift", "training", "event", "other"];
@@ -155,17 +153,19 @@ export async function handler(
 	
 	const membership = user.workspaceMemberships[0];
 	const isAdmin = membership?.isAdmin || false;
+	const effectiveRole = user.roles[0];
+	const yourPermissions = isAdmin ? Object.values(permissions) : (effectiveRole?.permissions || []);
 	
-	res.status(200).json({ success: true, permissions: user.roles[0].permissions, workspace: {
+	res.status(200).json({ success: true, permissions: yourPermissions, workspace: {
 		groupId: workspace.groupId,
 		groupThumbnail: groupLogo,
 		groupName: groupName,
-		yourPermission: isAdmin ? Object.values(permissions) : user.roles[0].permissions,
+		yourPermission: yourPermissions,
 		isAdmin,
 		ownerId: workspace.ownerId ? Number(workspace.ownerId) : null,
 		groupTheme: themeconfig,
 		roles: workspace.roles,
-		yourRole: user.roles[0].id,
+		yourRole: effectiveRole?.id || null,
 		settings: {
 			alliesEnabled: (await getConfig('allies', workspace.groupId))?.enabled || false,
 			policiesEnabled: (await getConfig('policies', workspace.groupId))?.enabled || false,

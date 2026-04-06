@@ -1,246 +1,177 @@
-// Next.js API route support: https://nextjs.org/docs/api-routes/introduction
 import type { NextApiRequest, NextApiResponse } from "next";
-import { fetchworkspace, getConfig, setConfig } from "@/utils/configEngine";
 import prisma from "@/utils/database";
-
 import { withSessionRoute } from "@/lib/withSession";
-import {
-  getUsername,
-  getThumbnail,
-  getDisplayName,
-} from "@/utils/userinfoEngine";
-import { getRegistry } from "@/utils/registryManager";
-import { getCurrentBatch } from "@/utils/batchScheduler";
-import { sendWebhookEmbed } from "@/utils/discord";
-import * as noblox from "noblox.js";
-
-type User = {
-  userId: number;
-  username: string;
-  canMakeWorkspace: boolean;
-  displayname: string;
-  thumbnail: string;
-};
 
 type Data = {
   success: boolean;
   error?: string;
-  user?: User;
-  workspaces?: {
-    groupId: number;
-    groupThumbnail: string;
-    groupName: string;
-  }[];
   workspaceGroupId?: number;
 };
+
+const DEFAULT_PERMISSIONS = [
+  "view_wall",
+  "post_on_wall",
+  "view_members",
+  "view_directory",
+  "create_docs",
+  "edit_docs",
+  "create_policies",
+  "view_compliance",
+  "create_notices",
+  "approve_notices",
+  "manage_notices",
+  "view_recommendations",
+  "manage_recommendations",
+  "manage_features",
+  "workspace_customisation",
+  "manage_apikeys",
+  "view_audit_logs",
+  "admin",
+];
+
+async function getNextWorkspaceId() {
+  const max = await prisma.workspace.aggregate({ _max: { groupId: true } });
+  return (max._max.groupId || 0) + 1;
+}
 
 export default withSessionRoute(handler);
 
 export async function handler(req: NextApiRequest, res: NextApiResponse<Data>) {
-  if (req.method !== "POST")
-    return res
-      .status(405)
-      .json({ success: false, error: "Method not allowed" });
-  let { groupId, robloxApiKey } = req.body || {};
-  if (typeof robloxApiKey === "string") {
-    robloxApiKey = robloxApiKey.trim();
-    if (!robloxApiKey) robloxApiKey = undefined;
+  if (req.method !== "POST") {
+    return res.status(405).json({ success: false, error: "Method not allowed" });
   }
-  if (!req.session.userid)
-    return res.status(401).json({ success: false, error: "Not logged in" });
-  const dbuser = await prisma.user.findUnique({
-    where: {
-      userid: req.session.userid,
-    },
-  });
 
-  if (!dbuser)
+  if (!req.session.userid) {
     return res.status(401).json({ success: false, error: "Not logged in" });
-  if (groupId === undefined || groupId === null)
-    return res.status(400).json({ success: false, error: "Missing groupId" });
-  if (typeof groupId === "string") {
-    if (!/^\d+$/.test(groupId))
-      return res.status(400).json({ success: false, error: "Invalid groupId" });
-    groupId = parseInt(groupId, 10);
   }
-  if (typeof groupId !== "number" || isNaN(groupId))
-    return res.status(400).json({ success: false, error: "Invalid groupId" });
 
-  if (process.env.NEXT_PUBLIC_FIREFLI_LIMIT === "true") {
-    const limit = 2;
-    const workspaceCount = await prisma.workspace.count({
-      where: { ownerId: BigInt(req.session.userid) },
-    });
-    if (workspaceCount >= limit) {
-      return res.status(403).json({ success: false, error: `You have reached the maximum of ${limit} workspaces` });
+  const actorId = Number(req.session.userid);
+  const body = req.body || {};
+  const orgName = String(body.organizationName || body.groupName || "").trim();
+
+  let groupId: number;
+  if (body.groupId !== undefined && body.groupId !== null && String(body.groupId).trim() !== "") {
+    const parsed = Number(body.groupId);
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      return res.status(400).json({ success: false, error: "Invalid organization ID" });
     }
-  }
-  const urrole = await noblox
-    .getRankInGroup(groupId, req.session.userid)
-    .catch(() => null);
-  if (!urrole)
-    return res
-      .status(400)
-      .json({ success: false, error: "You are not a high enough rank" });
-  if (urrole < 25)
-    return res
-      .status(400)
-      .json({ success: false, error: "You are not a high enough rank" });
-
-  let groupName = `Group ${groupId}`;
-  let groupLogo = "";
-
-  try {
-    const [logo, group] = await Promise.all([
-      noblox.getLogo(groupId).catch(() => ""),
-      noblox.getGroup(groupId).catch(() => null),
-    ]);
-    if (group) groupName = group.name;
-    if (logo) groupLogo = logo;
-  } catch (err) {
-    console.error("Failed to fetch group info during workspace creation:", err);
+    groupId = parsed;
+  } else {
+    groupId = await getNextWorkspaceId();
   }
 
-  const isMultiContainer = process.env.NEXT_MULTI?.toLowerCase() === "true";
-  const batchId = isMultiContainer ? getCurrentBatch() : null;
+  const existing = await prisma.workspace.findUnique({ where: { groupId } });
+  if (existing) {
+    return res.status(409).json({ success: false, error: "Workspace already exists" });
+  }
 
-  let workspace;
+  const finalName = orgName || `Organization ${groupId}`;
+
   try {
-    workspace = await prisma.$transaction(async (tx) => {
-      const existing = await tx.workspace.findUnique({
-        where: { groupId: groupId },
-      });
-      if (existing) {
-        throw new Error("WORKSPACE_EXISTS");
-      }
-
+    const workspace = await prisma.$transaction(async (tx) => {
       await tx.user.upsert({
-        where: { userid: req.session.userid },
-        update: {},
-        create: { userid: req.session.userid },
+        where: { userid: BigInt(actorId) },
+        update: { isOwner: true, registered: true },
+        create: {
+          userid: BigInt(actorId),
+          username: `user-${actorId}`,
+          displayName: "Organization Owner",
+          isOwner: true,
+          registered: true,
+        },
       });
 
       const ws = await tx.workspace.create({
         data: {
           groupId,
-          groupName,
-          groupLogo,
+          groupName: finalName,
+          groupLogo: "https://api.dicebear.com/9.x/shapes/svg?seed=hr-org",
+          ownerId: BigInt(actorId),
           lastSynced: new Date(),
-          ownerId: BigInt(req.session.userid),
-          batchId,
         },
       });
 
       await tx.workspaceMember.create({
         data: {
           workspaceGroupId: groupId,
-          userId: BigInt(req.session.userid),
-          joinDate: new Date(),
+          userId: BigInt(actorId),
           isAdmin: true,
+          joinDate: new Date(),
         },
       });
 
-      const defaultRole = await tx.role.create({
+      const adminRole = await tx.role.create({
         data: {
-          name: "Default",
           workspaceGroupId: groupId,
-          permissions: [],
+          name: "HR Admin",
+          permissions: DEFAULT_PERMISSIONS,
           groupRoles: [],
+          color: "#0f766e",
+          isOwnerRole: true,
         },
       });
 
       await tx.user.update({
-        where: { userid: req.session.userid },
+        where: { userid: BigInt(actorId) },
         data: {
           roles: {
-            connect: { id: defaultRole.id },
+            connect: [{ id: adminRole.id }],
           },
-        },
-      });
-
-      await tx.config.create({
-        data: {
-          key: "theme",
-          workspaceGroupId: groupId,
-          value: "bg-firefli",
-        },
-      });
-
-      await tx.config.create({
-        data: {
-          key: "customization",
-          workspaceGroupId: groupId,
-          value: "bg-firefli",
         },
       });
 
       await tx.config.createMany({
         data: [
+          { key: "theme", workspaceGroupId: groupId, value: "bg-emerald-600" },
+          { key: "customization", workspaceGroupId: groupId, value: "bg-emerald-600" },
           {
-            key: "allies",
+            key: "home",
             workspaceGroupId: groupId,
-            value: { enabled: true },
+            value: {
+              widgets: ["attendance", "leave", "announcements", "reviews"],
+            },
           },
-          {
-            key: "notices",
-            workspaceGroupId: groupId,
-            value: { enabled: true },
-          },
-          {
-            key: "recommendations",
-            workspaceGroupId: groupId,
-            value: { enabled: false },
-          },
+          { key: "policies", workspaceGroupId: groupId, value: { enabled: true } },
+          { key: "recommendations", workspaceGroupId: groupId, value: { enabled: true } },
         ],
       });
 
-      if (robloxApiKey && typeof robloxApiKey === "string") {
-        await tx.workspaceExternalServices.create({
-          data: { workspaceGroupId: groupId, robloxApiKey },
-        });
-      }
+      await tx.employeeProfile.upsert({
+        where: {
+          workspaceGroupId_userId: {
+            workspaceGroupId: groupId,
+            userId: BigInt(actorId),
+          },
+        },
+        update: {
+          jobTitle: "HR Administrator",
+          employmentType: "Full-Time",
+          startDate: new Date(),
+        },
+        create: {
+          workspaceGroupId: groupId,
+          userId: BigInt(actorId),
+          jobTitle: "HR Administrator",
+          employmentType: "Full-Time",
+          startDate: new Date(),
+        },
+      });
+
+      await tx.onboardingTask.createMany({
+        data: [
+          { workspaceGroupId: groupId, title: "Complete your profile", order: 1 },
+          { workspaceGroupId: groupId, title: "Review employee handbook", order: 2 },
+          { workspaceGroupId: groupId, title: "Set up your attendance preferences", order: 3 },
+          { workspaceGroupId: groupId, title: "Acknowledge workplace policy", order: 4 },
+        ],
+      });
 
       return ws;
     });
-  } catch (err: any) {
-    if (err instanceof Error && err.message === "WORKSPACE_EXISTS") {
-      return res
-        .status(409)
-        .json({ success: false, error: "Workspace already exists" });
-    }
-    console.error("[createws] Transaction failed:", err);
-    return res
-      .status(500)
-      .json({ success: false, error: "Failed to create workspace" });
+
+    return res.status(200).json({ success: true, workspaceGroupId: workspace.groupId });
+  } catch (error) {
+    console.error("[createws] failed:", error);
+    return res.status(500).json({ success: false, error: "Failed to create workspace" });
   }
-
-  if (process.env.DISCORD_WELCOME) {
-    try {
-      const ownerUsername = await getUsername(req.session.userid).catch(
-        () => `User ${req.session.userid}`,
-      );
-
-      await sendWebhookEmbed(process.env.DISCORD_WELCOME, {
-        title: "🎉 New Workspace Created",
-        description: `A new workspace has been created on Firefli!`,
-        color: 0x00ff88,
-        fields: [
-          { name: "Owner", value: ownerUsername, inline: true },
-          { name: "Workspace Name", value: groupName, inline: true },
-          { name: "Group ID", value: String(groupId), inline: true },
-        ],
-        thumbnail: groupLogo ? { url: groupLogo } : undefined,
-        footer: { text: "Firefli Workspace" },
-      });
-    } catch (err) {
-      console.error(
-        "[createws] Failed to send Discord webhook notification:",
-        err,
-      );
-    }
-  }
-
-  return res
-    .status(200)
-    .json({ success: true, workspaceGroupId: workspace.groupId });
 }

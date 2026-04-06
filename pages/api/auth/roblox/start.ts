@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { withSessionRoute } from '@/lib/withSession';
-import prisma from '@/utils/database';
+import { getOAuthConfig } from '@/utils/oauthConfig';
 
 export default withSessionRoute(handler);
 
@@ -13,27 +13,9 @@ export async function handler(req: NextApiRequest, res: NextApiResponse) {
 		return res.redirect('/');
 	}
 
-	let clientId: string | undefined;
-	let redirectUri: string | undefined;
-	clientId = process.env.ROBLOX_CLIENT_ID;
-	redirectUri = process.env.ROBLOX_REDIRECT_URI;
-	if (!clientId || !redirectUri) {
-		try {
-			const configs = await prisma.instanceConfig.findMany({
-				where: {
-					key: { in: ['robloxClientId', 'robloxRedirectUri'] }
-				}
-			});
-			const configMap = configs.reduce((acc, config) => {
-				acc[config.key] = typeof config.value === 'string' ? config.value.trim() : config.value;
-				return acc;
-			}, {} as Record<string, any>);
-			clientId = clientId || configMap.robloxClientId;
-			redirectUri = redirectUri || configMap.robloxRedirectUri;
-		} catch (error) {
-			console.error('Failed to fetch OAuth config from database:', error);
-		}
-	}
+	const config = await getOAuthConfig('roblox');
+	const clientId = config?.clientId;
+	const redirectUri = config?.redirectUri;
 
 	if (!clientId || !redirectUri) {
 		console.error('Missing Roblox OAuth configuration');
@@ -41,7 +23,7 @@ export async function handler(req: NextApiRequest, res: NextApiResponse) {
 	}
 
 	const state = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-	req.session.oauthState = state;
+	req.session.oauthStateRoblox = state;
 	await req.session.save();
 
 	const authUrl = new URL('https://apis.roblox.com/oauth/v1/authorize');

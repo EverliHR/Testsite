@@ -3,7 +3,6 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '@/utils/database';
 import { withSessionRoute } from '@/lib/withSession'
 import { getUsername, getThumbnail, getDisplayName } from '@/utils/userinfoEngine'
-import * as noblox from 'noblox.js'
 
 type User = {
 	userId: number
@@ -23,8 +22,8 @@ type Data = {
 	user?: User
 	workspaces?: { 
 		groupId: number
-		groupThumbnail: string
-		groupName: string
+		groupThumbnail: string | null
+		groupName: string | null
 		ownerId: number | null
 	}[]
 }
@@ -52,7 +51,7 @@ export async function handler(
 	if (!await prisma.workspace.count()) return res.status(400).json({ success: false, error: 'Workspace not setup' })
 	if (!req.session.userid) return res.status(401).json({ success: false, error: 'Not logged in' });
 	
-	const userId = req.session.userid;
+	const userId = Number(req.session.userid);
 	const cacheKey = `user_${userId}`;
 	const now = Date.now();
 	const cached = userCache.get(cacheKey);
@@ -60,28 +59,42 @@ export async function handler(
 		return res.status(200).json(cached.data);
 	}
 
-	const [dbuser, username, displayname] = await Promise.all([
-		prisma.user.findUnique({
-			where: { userid: BigInt(userId) },
-			include: { roles: true }
-		}),
-		getUsername(userId),
-		getDisplayName(userId)
-	]);
+	const dbuser = await prisma.user.findUnique({
+		where: { userid: BigInt(userId) },
+		include: {
+			roles: true,
+			workspaceMemberships: true,
+			authAccounts: true,
+		},
+	});
+
+	if (!dbuser) {
+		return res.status(401).json({ success: false, error: 'Not logged in' });
+	}
+
+	const useRobloxFallback = dbuser.primaryAuthProvider === 'ROBLOX' || (!dbuser.primaryAuthProvider && userId > 0);
+	const [usernameFromProvider, displaynameFromProvider] = useRobloxFallback
+		? await Promise.all([
+			getUsername(userId).catch(() => null),
+			getDisplayName(userId).catch(() => null),
+		])
+		: [null, null];
+
+	const username = dbuser.username || usernameFromProvider || `user-${userId}`;
+	const displayname = dbuser.displayName || displaynameFromProvider || username;
+	const thumbnail = dbuser.picture || (useRobloxFallback ? getThumbnail(userId) : '/favicon.ico');
 
 	if (dbuser?.banned) {
 		req.session.destroy();
 		return res.status(401).json({ success: false, error: 'Your account has been suspended' });
 	}
-	let canMakeWorkspace = false;
+	let canMakeWorkspace = true;
 	if (process.env.NEXT_PUBLIC_FIREFLI_LIMIT === 'true') {
 		const limit = 2;
 		const workspaceCount = await prisma.workspace.count({
 			where: { ownerId: BigInt(userId) }
 		});
 		canMakeWorkspace = workspaceCount < limit;
-	} else {
-		canMakeWorkspace = dbuser?.isOwner || false;
 	}
 
 	const user: User = {
@@ -89,31 +102,33 @@ export async function handler(
 		username,
 		displayname,
 		canMakeWorkspace,
-		thumbnail: getThumbnail(userId),
+		thumbnail,
 		registered: dbuser?.registered || false,
 		birthdayDay: dbuser?.birthdayDay ?? null,
 		birthdayMonth: dbuser?.birthdayMonth ?? null,
 		isOwner: dbuser?.isOwner || false,
 	}
 	
-	let roles: any[] = [];
-	if (dbuser?.roles?.length) {
-		roles = await Promise.all(
-			dbuser.roles.map(async (role) => {
-				const workspace = await prisma.workspace.findUnique({
-					where: { groupId: role.workspaceGroupId },
-					select: { groupName: true, groupLogo: true, lastSynced: true, ownerId: true }
-				});
-				
-				return {
-					groupId: role.workspaceGroupId,
-					groupThumbnail: workspace?.groupLogo,
-					groupName: workspace?.groupName,
-					ownerId: workspace?.ownerId ? Number(workspace.ownerId) : null,
-				};
-			})
-		);
-	}
+	const workspaceIds = Array.from(
+		new Set([
+			...dbuser.roles.map((role) => role.workspaceGroupId),
+			...dbuser.workspaceMemberships.map((membership) => membership.workspaceGroupId),
+		])
+	);
+
+	const workspaces = workspaceIds.length
+		? await prisma.workspace.findMany({
+			where: { groupId: { in: workspaceIds } },
+			select: { groupId: true, groupName: true, groupLogo: true, ownerId: true },
+		  })
+		: [];
+
+	const roles = workspaces.map((workspace) => ({
+		groupId: workspace.groupId,
+		groupThumbnail: workspace.groupLogo,
+		groupName: workspace.groupName,
+		ownerId: workspace.ownerId ? Number(workspace.ownerId) : null,
+	}));
 	
 	const response = { success: true, user, workspaces: roles };
 	userCache.set(cacheKey, { data: response, timestamp: now });
@@ -121,22 +136,17 @@ export async function handler(
 	res.status(200).json(response);
 	setImmediate(async () => {
 		try {
-			await prisma.user.upsert({
-				where: {
-					userid: BigInt(userId)
-				},
-				update: {
-					picture: getThumbnail(userId),
-					username: await getUsername(userId),
-					registered: true
-				},
-				create: {
-					userid: BigInt(userId),
-					picture: getThumbnail(userId),
-					username: await getUsername(userId),
-					registered: true
-				}
-			});
+			if (useRobloxFallback) {
+				await prisma.user.update({
+					where: { userid: BigInt(userId) },
+					data: {
+						picture: getThumbnail(userId),
+						username: (await getUsername(userId).catch(() => dbuser.username)) || dbuser.username,
+						displayName: (await getDisplayName(userId).catch(() => dbuser.displayName)) || dbuser.displayName,
+						registered: true,
+					},
+				});
+			}
 			userCache.delete(cacheKey);
 		} catch (error) {
 			console.error('Error updating user info:', error);

@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-import prisma from "@/utils/database";
+import { getOAuthAvailability } from "@/utils/oauthConfig";
 
 export default async function handler(
   req: NextApiRequest,
@@ -10,56 +10,22 @@ export default async function handler(
   }
 
   try {
-    const envClientId = process.env.ROBLOX_CLIENT_ID;
-    const envClientSecret = process.env.ROBLOX_CLIENT_SECRET;
-    const envRedirectUri = process.env.ROBLOX_REDIRECT_URI;
-    const envOAuthOnly = process.env.ROBLOX_OAUTH_ONLY === 'true';
-    const hasEnvCredentials = !!(envClientId && envClientSecret && envRedirectUri);
-
-    if (hasEnvCredentials) {
-      return res.json({
-        available: true,
-        oauthOnly: envOAuthOnly,
-        configured: {
-          clientId: true,
-          clientSecret: true,
-          redirectUri: true,
-        },
-        usingEnvVars: true,
-      });
-    }
-
-    const configs = await prisma.instanceConfig.findMany({
-      where: {
-        key: {
-          in: ["robloxClientId", "robloxClientSecret", "robloxRedirectUri", "oauthOnlyLogin"],
-        },
-      },
-    });
-
-    const configMap = configs.reduce((acc, config) => {
-      acc[config.key] = typeof config.value === 'string' ? config.value.trim() : config.value;
-      return acc;
-    }, {} as Record<string, any>);
-    
-    const clientId = configMap.robloxClientId;
-    const clientSecret = configMap.robloxClientSecret;
-    const redirectUri = configMap.robloxRedirectUri;
-    const available = !!(clientId && clientSecret && redirectUri);
-    const oauthOnly = configMap.oauthOnlyLogin || false;
+    const availability = await getOAuthAvailability();
 
     return res.json({
-      available,
-      oauthOnly,
-      configured: {
-        clientId: !!clientId,
-        clientSecret: !!clientSecret,
-        redirectUri: !!redirectUri,
+      available: availability.roblox || availability.discord,
+      oauthOnly: availability.oauthOnly,
+      providers: {
+        roblox: availability.roblox,
+        discord: availability.discord,
       },
-      usingEnvVars: false,
     });
   } catch (error) {
     console.error("Failed to check OAuth configuration:", error);
-    return res.json({ available: false, usingEnvVars: false });
+    return res.json({
+      available: false,
+      providers: { roblox: false, discord: false },
+      oauthOnly: false,
+    });
   }
 }

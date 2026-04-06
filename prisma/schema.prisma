@@ -46,6 +46,18 @@ model workspace {
   playerReports       PlayerReport[]
   adminMessageLogs    AdminMessageLog[]
   recommendations     Recommendation[]
+  attendanceRecords   AttendanceRecord[]
+  leaveRequests       LeaveRequest[]
+  announcements       Announcement[]
+  performanceReviews  PerformanceReview[]
+  hrCases             HRCase[]
+  notifications       Notification[]
+  onboardingTasks     OnboardingTask[]
+  employeeProfiles    EmployeeProfile[]
+  teams               Team[]
+  verificationSubmissions VerificationSubmission[]
+  hubItems            HubItem[]
+  hubOrders           HubOrder[]
 }
 
 model config {
@@ -68,6 +80,9 @@ model instanceConfig {
 
 model user {
   userid                BigInt                 @id @unique
+  email                 String?                @unique
+  lastLoginAt           DateTime?
+  primaryAuthProvider   AuthProvider?
   isOwner               Boolean?
   registered            Boolean?
   picture               String?
@@ -108,8 +123,299 @@ model user {
   localViews            SavedView[]            @relation("UserLocalViews")
   quotaCompletions      UserQuotaCompletion[]  @relation("UserQuotaCompletions")
   completedQuotas       UserQuotaCompletion[]  @relation("CompletedByUser")
+  authAccounts          AuthAccount[]
+  employeeProfiles      EmployeeProfile[]
+  attendanceRecords     AttendanceRecord[]
+  leaveRequests         LeaveRequest[]         @relation("LeaveRequestUser")
+  leaveApprovals        LeaveRequest[]         @relation("LeaveRequestReviewer")
+  reviewsReceived       PerformanceReview[]    @relation("PerformanceReviewEmployee")
+  reviewsAuthored       PerformanceReview[]    @relation("PerformanceReviewReviewer")
+  caseSubjects          HRCase[]               @relation("HRCaseSubject")
+  casesRaised           HRCase[]               @relation("HRCaseRaisedBy")
+  notifications         Notification[]
+  onboardingAssignments OnboardingAssignment[]
+  announcements         Announcement[]
+  verificationSubmissions VerificationSubmission[] @relation("VerificationApplicant")
+  verificationReviews   VerificationSubmission[] @relation("VerificationReviewer")
+  hubOrders             HubOrder[]
 
   @@index([birthdayMonth, birthdayDay])
+}
+
+model VerificationSubmission {
+  id                String             @id @default(uuid()) @db.Uuid
+  workspaceGroupId  Int
+  userId            BigInt
+  status            VerificationStatus @default(UNVERIFIED)
+  submissionText    String?
+  evidenceUrl       String?
+  submittedAt       DateTime?
+  reviewedById      BigInt?
+  reviewedAt        DateTime?
+  reviewNotes       String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  workspace         workspace          @relation(fields: [workspaceGroupId], references: [groupId], onDelete: Cascade)
+  user              user               @relation("VerificationApplicant", fields: [userId], references: [userid], onDelete: Cascade)
+  reviewedBy        user?              @relation("VerificationReviewer", fields: [reviewedById], references: [userid])
+
+  @@unique([workspaceGroupId, userId])
+  @@index([workspaceGroupId, status])
+}
+
+model HubItem {
+  id                String      @id @default(uuid()) @db.Uuid
+  workspaceGroupId  Int
+  name              String
+  description       String?
+  priceCents        Int
+  itemType          HubItemType @default(SERVICE)
+  isActive          Boolean     @default(true)
+  metadata          Json?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  workspace         workspace   @relation(fields: [workspaceGroupId], references: [groupId], onDelete: Cascade)
+  orderItems        HubOrderItem[]
+
+  @@index([workspaceGroupId, isActive])
+}
+
+model HubOrder {
+  id                String       @id @default(uuid()) @db.Uuid
+  workspaceGroupId  Int
+  userId            BigInt
+  status            OrderStatus  @default(PENDING)
+  totalCents        Int
+  currency          String       @default("USD")
+  note              String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  workspace         workspace    @relation(fields: [workspaceGroupId], references: [groupId], onDelete: Cascade)
+  user              user         @relation(fields: [userId], references: [userid], onDelete: Cascade)
+  items             HubOrderItem[]
+
+  @@index([workspaceGroupId, userId, createdAt])
+}
+
+model HubOrderItem {
+  id                String    @id @default(uuid()) @db.Uuid
+  orderId           String    @db.Uuid
+  itemId            String    @db.Uuid
+  quantity          Int       @default(1)
+  unitPriceCents    Int
+  lineTotalCents    Int
+  createdAt         DateTime  @default(now())
+  order             HubOrder  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item              HubItem   @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([itemId])
+}
+
+model AuthAccount {
+  id                String       @id @default(uuid()) @db.Uuid
+  userId            BigInt
+  provider          AuthProvider
+  providerUserId    String
+  providerEmail     String?
+  providerUsername  String?
+  accessToken       String?
+  refreshToken      String?
+  tokenExpiresAt    DateTime?
+  metadata          Json?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  user              user         @relation(fields: [userId], references: [userid], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+}
+
+model EmployeeProfile {
+  id                String    @id @default(uuid()) @db.Uuid
+  workspaceGroupId  Int
+  userId            BigInt
+  employeeCode      String?
+  jobTitle          String?
+  employmentType    String?
+  startDate         DateTime?
+  managerId         BigInt?
+  phone             String?
+  emergencyContact  Json?
+  address           String?
+  departmentId      String?   @db.Uuid
+  teamId            String?   @db.Uuid
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  workspace         workspace @relation(fields: [workspaceGroupId], references: [groupId], onDelete: Cascade)
+  user              user      @relation(fields: [userId], references: [userid], onDelete: Cascade)
+  department        department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  team              Team?     @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceGroupId, userId])
+  @@index([workspaceGroupId, departmentId])
+  @@index([workspaceGroupId, teamId])
+}
+
+model Team {
+  id                String            @id @default(uuid()) @db.Uuid
+  workspaceGroupId  Int
+  name              String
+  description       String?
+  departmentId      String?           @db.Uuid
+  leadId            BigInt?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  workspace         workspace         @relation(fields: [workspaceGroupId], references: [groupId], onDelete: Cascade)
+  department        department?       @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  employeeProfiles  EmployeeProfile[]
+
+  @@unique([workspaceGroupId, name])
+  @@index([workspaceGroupId, departmentId])
+}
+
+model AttendanceRecord {
+  id                String           @id @default(uuid()) @db.Uuid
+  workspaceGroupId  Int
+  userId            BigInt
+  clockInAt         DateTime
+  clockOutAt        DateTime?
+  minutesWorked     Int?
+  status            AttendanceStatus @default(PRESENT)
+  notes             String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  workspace         workspace        @relation(fields: [workspaceGroupId], references: [groupId], onDelete: Cascade)
+  user              user             @relation(fields: [userId], references: [userid], onDelete: Cascade)
+
+  @@index([workspaceGroupId, clockInAt])
+  @@index([workspaceGroupId, userId])
+}
+
+model LeaveRequest {
+  id                String        @id @default(uuid()) @db.Uuid
+  workspaceGroupId  Int
+  userId            BigInt
+  leaveType         String
+  startDate         DateTime
+  endDate           DateTime
+  reason            String?
+  status            LeaveStatus   @default(PENDING)
+  reviewedById      BigInt?
+  reviewedAt        DateTime?
+  reviewNote        String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  workspace         workspace     @relation(fields: [workspaceGroupId], references: [groupId], onDelete: Cascade)
+  user              user          @relation("LeaveRequestUser", fields: [userId], references: [userid], onDelete: Cascade)
+  reviewedBy        user?         @relation("LeaveRequestReviewer", fields: [reviewedById], references: [userid])
+
+  @@index([workspaceGroupId, status])
+  @@index([workspaceGroupId, userId])
+}
+
+model Announcement {
+  id                String    @id @default(uuid()) @db.Uuid
+  workspaceGroupId  Int
+  authorId          BigInt
+  title             String
+  content           String
+  isPinned          Boolean   @default(false)
+  publishedAt       DateTime  @default(now())
+  expiresAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  workspace         workspace @relation(fields: [workspaceGroupId], references: [groupId], onDelete: Cascade)
+  author            user      @relation(fields: [authorId], references: [userid])
+
+  @@index([workspaceGroupId, publishedAt])
+}
+
+model PerformanceReview {
+  id                String    @id @default(uuid()) @db.Uuid
+  workspaceGroupId  Int
+  employeeId        BigInt
+  reviewerId        BigInt
+  rating            Int
+  summary           String
+  goals             String?
+  reviewPeriodStart DateTime?
+  reviewPeriodEnd   DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  workspace         workspace @relation(fields: [workspaceGroupId], references: [groupId], onDelete: Cascade)
+  employee          user      @relation("PerformanceReviewEmployee", fields: [employeeId], references: [userid], onDelete: Cascade)
+  reviewer          user      @relation("PerformanceReviewReviewer", fields: [reviewerId], references: [userid], onDelete: Cascade)
+
+  @@index([workspaceGroupId, employeeId])
+}
+
+model HRCase {
+  id                String       @id @default(uuid()) @db.Uuid
+  workspaceGroupId  Int
+  subjectUserId     BigInt
+  raisedById        BigInt
+  category          HRCaseType
+  title             String
+  details           String
+  severity          Int          @default(2)
+  status            HRCaseStatus @default(OPEN)
+  resolution        String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  closedAt          DateTime?
+  workspace         workspace    @relation(fields: [workspaceGroupId], references: [groupId], onDelete: Cascade)
+  subjectUser       user         @relation("HRCaseSubject", fields: [subjectUserId], references: [userid], onDelete: Cascade)
+  raisedBy          user         @relation("HRCaseRaisedBy", fields: [raisedById], references: [userid], onDelete: Cascade)
+
+  @@index([workspaceGroupId, status])
+  @@index([workspaceGroupId, subjectUserId])
+}
+
+model Notification {
+  id                String            @id @default(uuid()) @db.Uuid
+  workspaceGroupId  Int
+  userId            BigInt
+  type              NotificationType
+  title             String
+  body              String
+  isRead            Boolean           @default(false)
+  data              Json?
+  createdAt         DateTime          @default(now())
+  readAt            DateTime?
+  workspace         workspace         @relation(fields: [workspaceGroupId], references: [groupId], onDelete: Cascade)
+  user              user              @relation(fields: [userId], references: [userid], onDelete: Cascade)
+
+  @@index([workspaceGroupId, userId, isRead])
+}
+
+model OnboardingTask {
+  id                String   @id @default(uuid()) @db.Uuid
+  workspaceGroupId  Int
+  title             String
+  description       String?
+  order             Int      @default(0)
+  required          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  workspace         workspace @relation(fields: [workspaceGroupId], references: [groupId], onDelete: Cascade)
+  assignments       OnboardingAssignment[]
+
+  @@index([workspaceGroupId, order])
+}
+
+model OnboardingAssignment {
+  id                String            @id @default(uuid()) @db.Uuid
+  taskId            String            @db.Uuid
+  userId            BigInt
+  status            OnboardingStatus  @default(PENDING)
+  completedAt       DateTime?
+  notes             String?
+  task              OnboardingTask    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user              user              @relation(fields: [userId], references: [userid], onDelete: Cascade)
+
+  @@unique([taskId, userId])
+  @@index([userId, status])
 }
 
 model userInfo {
@@ -164,6 +470,8 @@ model department {
   updatedAt         DateTime           @updatedAt
   departmentMembers DepartmentMember[]
   quotaDepartments  QuotaDepartment[]
+  employeeProfiles  EmployeeProfile[]
+  teams             Team[]
   workspace         workspace          @relation(fields: [workspaceGroupId], references: [groupId])
   SessionType       SessionType[]      @relation("SessionTypeTodepartment")
   documents         document[]         @relation("documentTodepartment")
@@ -966,4 +1274,73 @@ model RecommendationComment {
   recommendation   Recommendation @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
 
   @@index([recommendationId, createdAt])
+}
+
+enum AuthProvider {
+  ROBLOX
+  DISCORD
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+  REMOTE
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum HRCaseType {
+  WARNING
+  PERFORMANCE
+  CONDUCT
+  POLICY
+  OTHER
+}
+
+enum HRCaseStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  CLOSED
+}
+
+enum NotificationType {
+  LEAVE
+  REVIEW
+  ANNOUNCEMENT
+  CASE
+  POLICY
+  SYSTEM
+}
+
+enum OnboardingStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETE
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum HubItemType {
+  ITEM
+  SERVICE
+  PACKAGE
+}
+
+enum OrderStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
 }

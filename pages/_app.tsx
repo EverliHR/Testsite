@@ -189,7 +189,7 @@ function MyApp({ Component, pageProps }: AppPropsWithLayout) {
     return (
       <>
         <Head>
-          <title>Firefli - Instance Error</title>
+          <title>OrbitHR - Instance Error</title>
         </Head>
         <InstanceError missing={instanceError} />
       </>
@@ -200,10 +200,10 @@ function MyApp({ Component, pageProps }: AppPropsWithLayout) {
     <RecoilRoot>
       <SWRConfig value={swrConfig}>
         <Head>
-          <title>Firefli</title>
+          <title>OrbitHR</title>
           <script
             dangerouslySetInnerHTML={{
-              __html: `console.info('%c %cFirefli%c — Manage your group like never before%c\\n\\nUnder no circumstances should you paste anything into this console. 11/10 times you are asked will be scams.', 'padding-left: 2.5em; line-height: 4em; background-size: 2.5em; background-repeat: no-repeat; background-position: left center; background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIiB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCI+CiAgPCEtLSBGaXJlZmx5IGJvZHkgLS0+CiAgPGVsbGlwc2UgY3g9IjUwIiBjeT0iNTUiIHJ4PSIxMiIgcnk9IjE4IiBmaWxsPSIjMzQ5OGRiIiBvcGFjaXR5PSIwLjkiLz4KICAKICA8IS0tIEdsb3dpbmcgbGlnaHQgLS0+CiAgPGNpcmNsZSBjeD0iNTAiIGN5PSI2NSIgcj0iOCIgZmlsbD0iI0ZGQzEwNyIgb3BhY2l0eT0iMC44Ij4KICAgIDxhbmltYXRlIGF0dHJpYnV0ZU5hbWU9Im9wYWNpdHkiIHZhbHVlcz0iMC44OzE7MC44IiBkdXI9IjEuNXMiIHJlcGVhdENvdW50PSJpbmRlZmluaXRlIi8+CiAgPC9jaXJjbGU+CiAgPGNpcmNsZSBjeD0iNTAiIGN5PSI2NSIgcj0iMTIiIGZpbGw9IiNGRkMxMDciIG9wYWNpdHk9IjAuMyI+CiAgICA8YW5pbWF0ZSBhdHRyaWJ1dGVOYW1lPSJvcGFjaXR5IiB2YWx1ZXM9IjAuMzswLjY7MC4zIiBkdXI9IjEuNXMiIHJlcGVhdENvdW50PSJpbmRlZmluaXRlIi8+CiAgPC9jaXJjbGU+CiAgCiAgPCEtLSBIZWFkIC0tPgogIDxjaXJjbGUgY3g9IjUwIiBjeT0iNDIiIHI9IjgiIGZpbGw9IiMzNDk4ZGIiLz4KICAKICA8IS0tIEFudGVubmFlIC0tPgogIDxwYXRoIGQ9Ik0gNDUgMzggUSA0MCAzMiAzOCAyOCIgc3Ryb2tlPSIjMzQ5OGRiIiBzdHJva2Utd2lkdGg9IjEuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPHBhdGggZD0iTSA1NSAzOCBRIDYwIDMyIDYyIDI4IiBzdHJva2U9IiMzNDk4ZGIiIHN0cm9rZS13aWR0aD0iMS41IiBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KICAKICA8IS0tIFdpbmdzIC0tPgogIDxlbGxpcHNlIGN4PSI0MiIgY3k9IjUwIiByeD0iOCIgcnk9IjE1IiBmaWxsPSIjMzQ5OGRiIiBvcGFjaXR5PSIwLjMiIHRyYW5zZm9ybT0icm90YXRlKC0yNSA0MiA1MCkiLz4KICA8ZWxsaXBzZSBjeD0iNTgiIGN5PSI1MCIgcng9IjgiIHJ5PSIxNSIgZmlsbD0iIzM0OThkYiIgb3BhY2l0eT0iMC4zIiB0cmFuc2Zvcm09InJvdGF0ZSgyNSA1OCA1MCkiLz4KPC9zdmc+Cg==")', 'font-weight: bold;', '', 'font-style: italic;');`,
+              __html: `console.info('%c %cOrbitHR%c — Workforce operations and people management%c\\n\\nNever paste unknown scripts here. Credential theft scams often target browser consoles.', 'padding-left: 2.5em; line-height: 4em; background-size: 2.5em; background-repeat: no-repeat; background-position: left center; background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIiB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCI+CiAgPGNpcmNsZSBjeD0iNTAiIGN5PSI1MCIgcj0iMzIiIGZpbGw9IiMwNjVGNDUiLz4KICA8cmVjdCB4PSIzNCIgeT0iMzUiIHdpZHRoPSIzMiIgaGVpZ2h0PSIzMCIgcng9IjYiIGZpbGw9IiNGRkYiLz4KICA8cmVjdCB4PSI0MSIgeT0iNDUiIHdpZHRoPSIxOCIgaGVpZ2h0PSI0IiBmaWxsPSIjMDY1RjQ1Ii8+CiAgPHJlY3QgeD0iNDEiIHk9IjUzIiB3aWR0aD0iMTIiIGhlaWdodD0iNCIgZmlsbD0iIzA2NUY0NSIvPgo8L3N2Zz4=")', 'font-weight: bold;', '', 'font-style: italic;');`,
             }}
           />
         </Head>

@@ -29,9 +29,16 @@ export function useCsrfToken() {
     
     try {
       const response = await fetch('/api/csrf-token');
+
+      // On public or pre-auth pages, CSRF token endpoint can legitimately return 401.
+      // Do not treat this as a runtime error; simply keep token unset.
+      if (response.status === 401) {
+        setToken(null);
+        return;
+      }
       
       if (!response.ok) {
-        throw new Error(`Failed to fetch CSRF token: ${response.statusText}`);
+        throw new Error(`Failed to fetch CSRF token: ${response.status} ${response.statusText}`);
       }
       
       const data = await response.json();

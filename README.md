@@ -100,9 +100,12 @@
   </ul>
   <p><strong>Optional environment variables:</strong></p>
   <ul>
+    <li><code>DISCORD_CLIENT_ID</code> – Discord OAuth application client ID</li>
+    <li><code>DISCORD_CLIENT_SECRET</code> – Discord OAuth application client secret</li>
+    <li><code>DISCORD_REDIRECT_URI</code> – Discord callback URI (defaults to <code>${NEXTAUTH_URL}/api/auth/discord/callback</code> if unset)</li>
     <li><code>ROBLOX_CLIENT_ID</code> – Roblox oAuth ID (e.g. 1312974419555602493</code>)</li>
     <li><code>ROBLOX_CLIENT_SECRET</code> – Your client secret (e.g. RBX-GLEmbz3yrU...)</li>
-    <li><code>ROBLOX_REDIRECT_URI</code> – Your Domain Callback URI (e.g. https://domain.domain.com/api/auth/roblox/callback .)</li>
+    <li><code>ROBLOX_REDIRECT_URI</code> – Your Domain Callback URI (defaults to <code>${NEXTAUTH_URL}/api/auth/roblox/callback</code> if unset)</li>
     <li><code>ROBLOX_OAUTH_ONLY</code> – Force oAuth as only login method (e.g. true/false)</li>
     <li><code>NEXT_MULTI</code> – Having trouble being rate limited syncing your group? Set this to true to optimise your group sync (e.g. true .)</li>
   </ul>
